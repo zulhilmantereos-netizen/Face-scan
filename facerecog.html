@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Face name scanner</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px system-ui,sans-serif;max-width:430px;margin:auto;padding:16px;text-align:center}
+video{width:100%;border-radius:16px;transform:scaleX(-1)}
+input,button{font:inherit;padding:12px;margin:4px;border-radius:10px}
+#out{font-size:1.5rem;min-height:2em}
+</style>
+</head>
+<body>
+<h1>Face scanner</h1>
+<video id="cam" autoplay muted playsinline></video>
+<p id="out" role="status">Loading…</p>
+<input id="name" placeholder="Name" aria-label="Name">
+<button id="reg" disabled>Register</button>
+<button id="scan" disabled>Scan</button>
+<button id="clear">Delete all faces</button>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+<script>
+const URL_M='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/';
+let people=[];
+try{people=JSON.parse(localStorage.getItem('faces'))||[]}catch(e){}
+const say=t=>out.textContent=t;
+function save(){try{localStorage.setItem('faces',JSON.stringify(people));return true}catch(e){return false}}
+async function init(){
+  try{
+    await faceapi.nets.tinyFaceDetector.loadFromUri(URL_M);
+    await faceapi.nets.faceLandmark68Net.loadFromUri(URL_M);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(URL_M);
+    cam.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
+    await cam.play();
+    reg.disabled=scan.disabled=false;say('Ready');
+  }catch(e){say('Cannot start. Check internet, HTTPS and camera permission.')}
+}
+async function read(){
+  say('Scanning…');
+  const f=await faceapi.detectAllFaces(cam,new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptors();
+  if(f.length!==1){say(f.length?'Only one face, please':'No face found');return null}
+  return f[0].descriptor;
+}
+reg.onclick=async()=>{
+  const n=name.value.trim();
+  if(!n)return say('Type a name first');
+  const d=await read();if(!d)return;
+  people.push({n,d:Array.from(d)});
+  say(save()?'Registered '+n:'Could not save');name.value='';
+};
+scan.onclick=async()=>{
+  const d=await read();if(!d)return;
+  let best=null,dist=0.5;
+  for(const p of people){const x=faceapi.euclideanDistance(d,p.d);if(x<dist){dist=x;best=p}}
+  say(best?'Hello, '+best.n:'Not registered');
+};
+clear.onclick=()=>{
+  if(clear.textContent!=='Tap again to confirm'){clear.textContent='Tap again to confirm';return}
+  people=[];save();clear.textContent='Delete all faces';say('All faces deleted');
+};
+init();
+</script>
+</body>
+</html>
